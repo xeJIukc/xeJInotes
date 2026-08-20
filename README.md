@@ -1,6 +1,6 @@
 # xeJInotes
 
-A minimal terminal-style notes app for Windows with Acrylic blur and native window behavior.
+A minimal terminal-style notes app for Windows with native window behavior.
 
 ## Features
 
