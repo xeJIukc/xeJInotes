@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>notes — zsh</title>
+<style>
+  :root{
+    --bg: #111214;
+    --panel: #17181b;
+    --border: #ffffff20;
+    --text: #f4f4f5;
+    --dim: #a5a7ad;
+    --dim2: #686b72;
+    --amber: #ffffff;
+    --green: #e5e7eb;
+    --red-dot: #ff5f56;
+    --yellow-dot: #ffbd2e;
+    --green-dot: #27c93f;
+    --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --titlebar-height:40px;
+    --titlebar-pad:14px;
+    --caption-space:146px;
+  }
+  *{box-sizing:border-box; scrollbar-width:thin; scrollbar-color:#ffffff2b transparent;}
+  *::-webkit-scrollbar{width:7px;height:7px;}
+  *::-webkit-scrollbar-track{background:transparent;}
+  *::-webkit-scrollbar-thumb{
+    background:#ffffff29;
+    border-radius:999px;
+    border:2px solid transparent;
+    background-clip:padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover{background:#ffffff4a;background-clip:padding-box;}
+  *::-webkit-scrollbar-button{display:none;width:0;height:0;}
+  *::-webkit-scrollbar-corner{background:transparent;}
+  html,body{
+    height:100%; margin:0;
+    background:transparent;
+    color:var(--text);
+    font-family:var(--mono);
+    font-size:14px;
+    display:flex; align-items:stretch; justify-content:stretch;
+  }
+  .window{
+    width:100vw;
+    height:100vh;
+    background:#1b1c20a8;
+    backdrop-filter:blur(34px) saturate(125%);
+    border:1px solid var(--border);
+    border-radius:0;
+    box-shadow: 0 30px 80px -20px #000c, 0 0 0 1px #000;
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+  .titlebar{
+    display:flex; align-items:center; gap:10px;
+    height:var(--titlebar-height); padding:0 var(--titlebar-pad);
+    background:transparent;
+    border-bottom:1px solid var(--border);
+    flex-shrink:0;
+    -webkit-user-select:none; user-select:none;
+    -webkit-app-region:drag;
+    padding-right:var(--caption-space);
+    position:relative;
+  }
+  .titlebar .fileops, .window-controls, .window-control, .fbtn, input, textarea{
+    -webkit-app-region:no-drag;
+  }
+  .window-controls{ display:none !important; }
+  .window-control{
+    width:46px; border:0; color:var(--dim); background:transparent;
+    font:16px/1 var(--mono); cursor:pointer;
+  }
+  .window-control:hover{ color:var(--text); background:#ffffff12; }
+  .window-control.close:hover{ color:white; background:#c42b1c; }
+  .titlebar > .dot, .fileops, .toolbar{ display:none !important; }
+  .dot{width:11px;height:11px;border-radius:50%;}
+  .dot.r{background:var(--red-dot);} .dot.y{background:var(--yellow-dot);} .dot.g{background:var(--green-dot);}
+  .titlebar .path{
+    position:absolute; left:50%; transform:translateX(-50%);
+    width:max-content; max-width:calc(100% - var(--caption-space) - var(--caption-space));
+    margin:0; color:var(--dim); font-size:12.5px; letter-spacing:.3px; text-align:center;
+    min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .titlebar .path b{color:var(--text); font-weight:500;}
+  .titlebar .fileops{ display:flex; gap:8px; }
+  .fbtn{
+    font-family:var(--mono); font-size:11.5px; color:var(--dim);
+    background:#ffffff0a; border:1px solid var(--border); border-radius:4px;
+    padding:4px 9px; cursor:pointer; -webkit-user-select:none; user-select:none;
+  }
+  .fbtn:hover{ color:white; border-color:#ffffff42; }
+  .fbtn.primary{ color:var(--amber); }
+  .fbtn.primary:hover{ color:#ffd08a; }
+  .body{ flex:1; display:flex; min-height:0; }
+
+  /* left tree pane */
+  .tree-pane{
+    width:300px; flex:0 0 300px;
+    border-right:1px solid var(--border);
+    display:flex; flex-direction:column;
+    background:transparent;
+    min-height:0; position:relative; container-type:inline-size;
+  }
+  .tree-scroll{ flex:1; overflow-y:auto; overflow-x:hidden; padding:14px 6px 14px 10px; min-height:0; scrollbar-gutter:stable; }
+
+  .node-row{
+    display:flex; align-items:center; gap:4px;
+    white-space:normal; min-width:0; width:100%;
+    font-size:14px;
+    line-height:1.85;
+    cursor:pointer;
+    border-radius:4px;
+    padding:0 6px;
+  }
+  .node-row:hover{ background:#ffffff12; }
+  .node-row.active{ background:#ffffff12; color:#d5d6d8; }
+  .node-row.root .name.folder{color:#fff;font-weight:750;letter-spacing:.1px;}
+  .node-row.root.active{background:#ffffff0a;}
+  .prefix{ color:var(--dim2); white-space:pre; flex:0 0 auto; }
+  .icon{ margin-right:2px; }
+  .name.folder{ color:var(--green); font-weight:600; min-width:0; overflow-wrap:anywhere; }
+  .name.note{ color:var(--text); min-width:0; overflow-wrap:anywhere; }
+  .name.note.active{ color:var(--amber); }
+  .count{ color:var(--dim); font-size:11.5px; margin-left:6px; }
+  .fbtn.danger{ color:#ff8a80; }
+  .fbtn.danger:hover{ color:#ffb3ab; border-color:#5c2c2c; }
+
+  .toolbar{
+    display:flex; gap:6px; padding:6px 10px 0;
+    flex-shrink:0;
+  }
+  .toolbar .fbtn{ flex:1; text-align:center; }
+
+  .cmd-bar{
+    border-top:1px solid var(--border);
+    padding:9px 10px;
+    display:flex; align-items:center; gap:6px;
+    flex-shrink:0;
+    background:transparent;
+  }
+  .cmd-bar .prompt{ color:var(--amber); }
+  .cmd-bar input{
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--text); font-family:var(--mono); font-size:13px;
+    caret-color:var(--amber);
+  }
+  .cmd-bar input::placeholder{ color:var(--dim2); }
+  .cmd-hint{
+    padding:2px 12px 8px; color:var(--dim2); font-size:11px; flex:0 0 auto;
+    min-height:34px; line-height:1.45; overflow-wrap:anywhere; white-space:normal;
+  }
+  .language-row{position:static;z-index:20;padding:8px 10px 6px;display:flex;flex:0 0 40px;}
+  .language-switch{
+    position:relative;width:82px;height:26px;padding:0;border:1px solid var(--border);
+    border-radius:999px;background:#ffffff08;color:var(--dim);font:10px var(--mono);
+    cursor:pointer;display:grid;grid-template-columns:1fr 1fr;align-items:center;
+    -webkit-app-region:no-drag;overflow:hidden;
+  }
+  .language-switch span{position:relative;z-index:2;transition:color .22s ease;}
+  .language-switch::before{
+    content:"";position:absolute;z-index:1;left:3px;top:3px;width:36px;height:18px;
+    border-radius:999px;background:#ffffff22;box-shadow:0 2px 10px #0005;
+    transition:transform .24s cubic-bezier(.2,.8,.2,1);
+  }
+  .language-switch[data-language="eng"]::before{transform:translateX(38px);}
+  .language-switch[data-language="ru"] .ru,
+  .language-switch[data-language="eng"] .eng{color:#fff;}
+
+  .resize-handle{display:none !important;}
+  .resize-handle.n,.resize-handle.s{left:4px;right:4px;height:4px;cursor:ns-resize;}
+  .resize-handle.n{top:0}.resize-handle.s{bottom:0}
+  .resize-handle.e,.resize-handle.w{top:4px;bottom:4px;width:4px;cursor:ew-resize;}
+  .resize-handle.e{right:0}.resize-handle.w{left:0}
+  .resize-handle.ne,.resize-handle.nw,.resize-handle.se,.resize-handle.sw{width:7px;height:7px;}
+  .resize-handle.ne{right:0;top:0;cursor:nesw-resize}.resize-handle.nw{left:0;top:0;cursor:nwse-resize}
+  .resize-handle.se{right:0;bottom:0;cursor:nwse-resize}.resize-handle.sw{left:0;bottom:0;cursor:nesw-resize}
+
+  /* right content pane */
+  .content-pane{
+    flex:1; display:flex; flex-direction:column; min-width:0; min-height:0;
+  }
+  .content-scroll{ flex:1; overflow-y:auto; padding:20px 26px; min-height:0; min-width:0; scrollbar-gutter:stable; }
+  .content-scroll.editing{display:flex;flex-direction:column;overflow:hidden;}
+
+  .line{ color:var(--dim); margin:0 0 4px; overflow-wrap:anywhere; }
+  .line .p{ color:var(--amber); }
+  .line .cmdtext{ color:var(--text); }
+
+  .welcome-art{
+    color:var(--dim2);
+    font-size:12px;
+    line-height:1.4;
+    margin:6px 0 18px;
+    white-space:pre;
+  }
+
+  .listing{ margin: 6px 0 20px; }
+  .listing .item{
+    display:flex; gap:10px; padding:3px 0; cursor:pointer;
+  }
+  .listing .item:hover .name{ text-decoration:underline; }
+  .listing .item .tag{ width:18px; color:var(--dim2); flex-shrink:0; }
+  .listing .item.folder .name{ color:var(--green); }
+  .listing .item.note .name{ color:var(--text); }
+  .listing .empty{ color:var(--dim2); font-style:italic; padding:4px 0 0; }
+
+  .content-scroll.editing .editor-wrap{
+    margin-top:8px;flex:0 1 auto;display:flex;flex-direction:column;min-height:0;
+  }
+  .editor-title{
+    color:var(--amber); margin-bottom:10px; font-weight:600;
+    overflow-wrap:anywhere;
+  }
+  textarea{
+    width:100%; min-height:56px; height:58vh; flex:0 1 auto; resize:none;
+    background:transparent; border:1px solid #ffffff1c; border-radius:8px;
+    color:var(--text); font-family:var(--mono); font-size:13.5px; line-height:1.65;
+    padding:14px; outline:none; scrollbar-gutter:stable;
+  }
+  textarea:focus{ border-color:#ffffff38; background:#ffffff05; }
+  .saved-tag{ color:var(--dim); font-size:11.5px; margin-top:8px; }
+  .saved-tag.show{ color:var(--green); }
+
+  .toast{
+    position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:#18191cd9; border:1px solid #ffffff35; color:var(--text);
+    font-family:var(--mono); font-size:12.5px; padding:8px 16px; border-radius:6px;
+    opacity:0; pointer-events:none; transition: opacity .2s, transform .2s;
+    z-index:10;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.error{ color:#ff8a80; border-color:#5c2c2c; }
+  .context-menu{
+    position:fixed;z-index:2000;min-width:190px;padding:5px;display:none;
+    background:#202125f5;border:1px solid #ffffff28;box-shadow:0 14px 38px #0009;
+    backdrop-filter:blur(22px);font:12px var(--mono);
+  }
+  .context-menu.show{display:block;}
+  .context-item{padding:8px 10px;border-radius:4px;color:var(--text);cursor:pointer;white-space:nowrap;}
+  .context-item:hover{background:#ffffff14;}
+  .context-item.danger{color:#ff9b94;}
+  .context-separator{height:1px;background:var(--border);margin:4px 5px;}
+
+  .cursor-blink{
+    display:inline-block; width:8px; height:15px; background:var(--amber);
+    vertical-align:middle; margin-left:4px;
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink{ 50%{ opacity:0; } }
+
+  .modal-overlay{
+    position:fixed; inset:0; background:#000a;
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none; transition:opacity .15s;
+    z-index:50;
+  }
+  .modal-overlay.show{ opacity:1; pointer-events:auto; }
+  .modal-box{
+    width:360px; max-width:90vw;
+    background:#1b1c20ed; border:1px solid #ffffff35; border-radius:8px;
+    padding:18px; box-shadow:0 20px 60px -10px #000d;
+    transform:translateY(-6px); transition:transform .15s;
+  }
+  .modal-overlay.show .modal-box{ transform:translateY(0); }
+  .modal-title{ color:var(--text); font-size:13.5px; margin-bottom:12px; line-height:1.5; }
+  .modal-box input{
+    width:100%; background:#0e0f12; border:1px solid var(--border); border-radius:5px;
+    color:var(--amber); font-family:var(--mono); font-size:13.5px;
+    padding:8px 10px; outline:none; margin-bottom:14px;
+  }
+  .modal-box input:focus{ border-color:#ffffff4a; }
+  .modal-actions{ display:flex; justify-content:flex-end; gap:8px; }
+  .modal-actions .fbtn{ padding:6px 14px; }
+
+  .help-list{ margin:10px 0 4px; }
+  .help-row{
+    display:flex; gap:14px; padding:5px 0;
+    border-bottom:1px dashed var(--border);
+  }
+  .help-row:last-child{ border-bottom:none; }
+  .help-cmd{ color:var(--amber); min-width:190px; flex-shrink:0; }
+  .help-desc{ color:var(--dim); }
+</style>
+</head>
+<body>
+
+<div class="window">
+  <div class="titlebar">
+    <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
+    <div class="path" id="titlePath">notes — <b>~/Folder</b></div>
+    <div class="fileops">
+      <div class="fbtn" id="importBtn" title="Добавить папку из файла">↑ import папку</div>
+      <div class="fbtn primary" id="exportBtn" title="Скачать текущую папку отдельным файлом">↓ export папку</div>
+      <input type="file" id="fileInput" accept="application/json" style="display:none" />
+    </div>
+    <div class="window-controls">
+      <button class="window-control" id="minimizeWindow" title="Свернуть">—</button>
+      <button class="window-control" id="maximizeWindow" title="Развернуть">□</button>
+      <button class="window-control close" id="closeWindow" title="Закрыть">×</button>
+    </div>
+  </div>
+  <div class="body">
+    <div class="tree-pane">
+      <div class="tree-scroll" id="tree"></div>
+      <div class="toolbar">
+        <div class="fbtn" id="newSectionBtn" title="Новый независимый раздел верхнего уровня">+ раздел</div>
+        <div class="fbtn" id="newFolderBtn" title="Новая подпапка внутри текущей">+ папка</div>
+      </div>
+      <div class="toolbar">
+        <div class="fbtn" id="newNoteBtn">+ заметка</div>
+        <div class="fbtn" id="renameBtn">✎ переим.</div>
+        <div class="fbtn danger" id="deleteBtn">удалить</div>
+      </div>
+      <div class="language-row">
+        <button class="language-switch" id="languageSwitch" data-language="ru" title="Язык интерфейса / Interface language">
+          <span class="ru">RU</span><span class="eng">ENG</span>
+        </button>
+      </div>
+      <div class="cmd-hint" id="cmdHint">target: <b style="color:var(--green)">Folder</b> — наберите <b>help</b> для списка команд</div>
+      <div class="cmd-bar">
+        <span class="prompt">$</span>
+        <input id="cmdInput" placeholder="help — список всех команд" autocomplete="off" spellcheck="false"/>
+      </div>
+    </div>
+    <div class="content-pane">
+      <div class="content-scroll" id="content"></div>
+    </div>
+  </div>
+</div>
+<div class="resize-handle n" data-edge="n"></div><div class="resize-handle s" data-edge="s"></div>
+<div class="resize-handle e" data-edge="e"></div><div class="resize-handle w" data-edge="w"></div>
+<div class="resize-handle ne" data-edge="ne"></div><div class="resize-handle nw" data-edge="nw"></div>
+<div class="resize-handle se" data-edge="se"></div><div class="resize-handle sw" data-edge="sw"></div>
+<div class="toast" id="toast"></div>
+<div class="context-menu" id="contextMenu"></div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-box">
+    <div class="modal-title" id="modalTitle"></div>
+    <input id="modalInput" autocomplete="off" spellcheck="false" />
+    <div class="modal-actions">
+      <div class="fbtn" id="modalCancel">отмена</div>
+      <div class="fbtn primary" id="modalOk">ок</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let idSeq = 1;
+const mk = (name, type, extra) => Object.assign({ id: idSeq++, name, type }, extra);
+
+// Чистое начальное состояние для нового пользователя.
+let roots = [
+  mk("notes", "folder", { open: true, children: [] }),
+];
+
+let activeNode = null;        // currently selected note (for editor)
+let activeFolder = roots[0];  // currently targeted folder (for mkdir/touch/rename/delete and highlight)
+let saveTimer = null;
+const commandHistory = [];
+let commandHistoryIndex = 0;
+let commandHistoryDraft = "";
+let persistTimer = null;
+let settings = { translit: true, language: 'ru', zoom: 1 };
+
+async function applyZoom(nextZoom, announce = true) {
+  settings.zoom = Math.round(Math.min(1.5, Math.max(0.7, nextZoom)) * 10) / 10;
+  document.documentElement.style.setProperty('--titlebar-height', `${40 / settings.zoom}px`);
+  document.documentElement.style.setProperty('--titlebar-pad', `${14 / settings.zoom}px`);
+  document.documentElement.style.setProperty('--caption-space', `${146 / settings.zoom}px`);
+  await window.desktop?.setZoomFactor(settings.zoom);
+  persistNotes();
+  if (announce) showToast(`zoom: ${Math.round(settings.zoom * 100)}%`);
+}
+
+document.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  let nextZoom = null;
+  if (event.code === 'Equal' || event.code === 'NumpadAdd') nextZoom = settings.zoom + 0.1;
+  if (event.code === 'Minus' || event.code === 'NumpadSubtract') nextZoom = settings.zoom - 0.1;
+  if (event.code === 'Digit0' || event.code === 'Numpad0') nextZoom = 1;
+  if (nextZoom === null) return;
+  event.preventDefault();
+  event.stopPropagation();
+  applyZoom(nextZoom);
+}, true);
+
+const UI = {
+  ru: {
+    hint: (name) => `цель: <b style="color:var(--green)">${escapeHtml(name)}</b> — введите <b>help</b> для списка команд`,
+    placeholder: 'help — список всех команд', saved: 'изменения сохраняются автоматически', savedOk: 'сохранено ✓',
+    cancel: 'отмена', ok: 'ок', minimize: 'свернуть', maximize: 'развернуть', close: 'закрыть',
+    addSection:'добавить раздел', addFolder:'добавить папку', addNote:'добавить заметку', rename:'переименовать',
+    deleteSection:'удалить раздел', deleteFolder:'удалить папку', deleteNote:'удалить заметку', import:'импорт папки', export:'экспорт папки',
+    sectionPrompt:'название нового раздела:', folderPrompt:(name)=>`название новой папки внутри «${name}»:`, notePrompt:(name)=>`название новой заметки внутри «${name}»:`,
+    renamePrompt:(kind,name)=>`новое имя для ${kind} «${name}»:`, folderWord:'папки', noteWord:'заметки',
+    deletePrompt:(kind,name)=>`удалить ${kind} «${name}»${kind === 'раздел' || kind === 'папку' ? ' вместе со всем содержимым' : ''}?`,
+    sectionWord:'раздел', folderAcc:'папку', noteAcc:'заметку', saveError:'ошибка сохранения', matches:'несколько совпадений',
+    sectionMissing:(name)=>name ? `раздел «${name}» не найден` : 'выберите раздел верхнего уровня',
+    missingIn:(name,folder)=>`«${name}» не найден в «${folder}»`, mvFormat:'формат: mv <старое имя> <новое имя>',
+    missing:(name)=>`«${name}» не найдено`, unknown:(cmd)=>`неизвестная команда «${cmd}» — введите help`,
+    exported:(name,file)=>`папка «${name}» сохранена → ${file}`, imported:(name,target)=>`папка «${name}» добавлена в «${target}»`,
+    invalidFolder:'файл должен содержать одну папку', readError:'ошибка чтения файла', readFail:'не удалось прочитать файл', restoreFail:'не удалось восстановить заметки'
+  },
+  eng: {
+    hint: (name) => `target: <b style="color:var(--green)">${escapeHtml(name)}</b> — type <b>help</b> for commands`,
+    placeholder: 'help — list all commands', saved: 'changes save automatically', savedOk: 'saved ✓',
+    cancel: 'cancel', ok: 'ok', minimize: 'minimize', maximize: 'maximize', close: 'close',
+    addSection:'add section', addFolder:'add folder', addNote:'add note', rename:'rename',
+    deleteSection:'delete section', deleteFolder:'delete folder', deleteNote:'delete note', import:'import folder', export:'export folder',
+    sectionPrompt:'new section name:', folderPrompt:(name)=>`new folder inside “${name}”:`, notePrompt:(name)=>`new note inside “${name}”:`,
+    renamePrompt:(kind,name)=>`new name for ${kind} “${name}”:`, folderWord:'folder', noteWord:'note',
+    deletePrompt:(kind,name)=>`delete ${kind} “${name}”${kind === 'section' || kind === 'folder' ? ' and all contents' : ''}?`,
+    sectionWord:'section', folderAcc:'folder', noteAcc:'note', saveError:'save failed', matches:'multiple matches',
+    sectionMissing:(name)=>name ? `section “${name}” not found` : 'select a top-level section',
+    missingIn:(name,folder)=>`“${name}” not found in “${folder}”`, mvFormat:'format: mv <old name> <new name>',
+    missing:(name)=>`“${name}” not found`, unknown:(cmd)=>`unknown command “${cmd}” — type help`,
+    exported:(name,file)=>`folder “${name}” saved → ${file}`, imported:(name,target)=>`folder “${name}” added to “${target}”`,
+    invalidFolder:'file must contain one folder', readError:'file read error', readFail:'could not read file', restoreFail:'could not restore notes'
+  }
+};
+
+function ui() { return UI[settings.language] || UI.ru; }
+
+function applyLanguage() {
+  const t = ui();
+  const toggle = document.getElementById('languageSwitch');
+  if (toggle) toggle.dataset.language = settings.language;
+  document.getElementById('cmdInput').placeholder = t.placeholder;
+  document.getElementById('modalCancel').textContent = t.cancel;
+  document.getElementById('modalOk').textContent = t.ok;
+  document.getElementById('minimizeWindow').title = t.minimize;
+  document.getElementById('maximizeWindow').title = t.maximize;
+  document.getElementById('closeWindow').title = t.close;
+}
+
+function persistNotes() {
+  if (!window.desktop) return;
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    window.desktop.saveNotes({ roots, idSeq, settings }).catch(() => showToast(ui().saveError, true));
+  }, 180);
+}
+
+const TRANSLIT_WORDS = {
+  ja:'я', eto:'это', moj:'мой', moya:'моя', moi:'мои', ho4u:'хочу', hochu:'хочу',
+  '4to':'что', '4tobq':'чтобы', chtoby:'чтобы', mozhno:'можно', nado:'надо', davaj:'давай',
+  sdelatb:'сделать', budet:'будет', posle:'после', to4ki:'точки', togda:'тогда',
+  uze:'уже', uzhe:'уже', ewe:'ещё', eshche:'ещё', men9:'меня', menya:'меня',
+  kak:'как', slovo:'слово', tekst:'текст', russkim:'русским', privet:'привет',
+  spasibo:'спасибо', da:'да', net:'нет', vse:'всё', gde:'где', zdesb:'здесь'
+};
+
+function matchCase(source, result) {
+  if (source === source.toUpperCase()) return result.toUpperCase();
+  if (source[0] === source[0].toUpperCase()) return result[0].toUpperCase() + result.slice(1);
+  return result;
+}
+
+function transliterateWord(source) {
+  if (!/[a-zA-Z0-9]/.test(source) || /^https?:/i.test(source)) return source;
+  const lower = source.toLowerCase();
+  if (TRANSLIT_WORDS[lower]) return matchCase(source, TRANSLIT_WORDS[lower]);
+  const pairs = [['shch','щ'],['sch','щ'],['yo','ё'],['zh','ж'],['kh','х'],['ts','ц'],['ch','ч'],['sh','ш'],['yu','ю'],['ya','я']];
+  let value = lower;
+  for (const [latin, cyrillic] of pairs) value = value.split(latin).join(cyrillic);
+  value = value.replace(/4/g,'ч').replace(/9/g,'я').replace(/q/g,'ы');
+  value = value.replace(/[a-z']/g, (letter, offset, whole) => {
+    if (letter === 'b' && offset === whole.length - 1) return 'ь';
+    return ({a:'а',b:'б',c:'ц',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'й',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',r:'р',s:'с',t:'т',u:'у',v:'в',w:'в',x:'х',y:'ы',z:'з',"'":'ь'})[letter] || letter;
+  });
+  return matchCase(source, value);
+}
+
+function convertWordBefore(textarea, delimiterLength = 1) {
+  const cursor = textarea.selectionStart;
+  const end = cursor - delimiterLength;
+  if (end < 1) return cursor;
+  const match = textarea.value.slice(0, end).match(/([A-Za-z0-9']+)$/);
+  if (!match) return cursor;
+  const start = end - match[1].length;
+  const converted = transliterateWord(match[1]);
+  if (converted === match[1]) return cursor;
+  textarea.value = textarea.value.slice(0, start) + converted + textarea.value.slice(end);
+  const nextCursor = cursor + converted.length - match[1].length;
+  textarea.setSelectionRange(nextCursor, nextCursor);
+  return nextCursor;
+}
+
+// ищет родителя узла среди ВСЕХ разделов. null = узел сам является top-level разделом.
+function findParentIn(node, target, parent) {
+  if (node === target) return parent;
+  if (node.children) {
+    for (const c of node.children) {
+      const r = findParentIn(c, target, node);
+      if (r !== undefined) return r;
+    }
+  }
+  return undefined;
+}
+function findParent(target) {
+  for (const r of roots) {
+    if (r === target) return null;
+    const p = findParentIn(r, target, null);
+    if (p !== undefined) return p;
+  }
+  return undefined;
+}
+
+function selectForAction(node) {
+  if (node.type === 'note') {
+    activeNode = node;
+    activeFolder = findParent(node);
+  } else {
+    activeNode = null;
+    activeFolder = node;
+  }
+}
+
+function showNodeMenu(x, y, node, isRoot) {
+  const menu = document.getElementById('contextMenu');
+  const t = ui();
+  const actions = [];
+  if (isRoot) actions.push([t.addSection, 'section']);
+  if (node.type === 'folder') {
+    actions.push([t.addFolder, 'folder'], [t.addNote, 'note'], [null], [t.import, 'import'], [t.export, 'export'], [null], [t.rename, 'rename'], [isRoot ? t.deleteSection : t.deleteFolder, 'delete', true]);
+  } else {
+    actions.push([t.rename, 'rename'], [t.deleteNote, 'delete', true]);
+  }
+  menu.innerHTML = '';
+  for (const [label, action, danger] of actions) {
+    if (!label) {
+      const separator = document.createElement('div'); separator.className = 'context-separator'; menu.appendChild(separator); continue;
+    }
+    const item = document.createElement('div');
+    item.className = 'context-item' + (danger ? ' danger' : '');
+    item.textContent = label;
+    item.onclick = () => {
+      menu.classList.remove('show');
+      selectForAction(node);
+      if (action === 'section') document.getElementById('newSectionBtn').click();
+      if (action === 'folder') document.getElementById('newFolderBtn').click();
+      if (action === 'note') document.getElementById('newNoteBtn').click();
+      if (action === 'rename') document.getElementById('renameBtn').click();
+      if (action === 'delete') document.getElementById('deleteBtn').click();
+      if (action === 'import') document.getElementById('fileInput').click();
+      if (action === 'export') exportData();
+    };
+    menu.appendChild(item);
+  }
+  menu.classList.add('show');
+  const width = menu.offsetWidth, height = menu.offsetHeight;
+  menu.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px';
+  menu.style.top = Math.max(6, Math.min(y, innerHeight - height - 6)) + 'px';
+}
+
+function showEmptyTreeMenu(x, y) {
+  const menu = document.getElementById('contextMenu');
+  menu.innerHTML = '';
+  const item = document.createElement('div');
+  item.className = 'context-item';
+  item.textContent = ui().addSection;
+  item.onclick = () => {
+    menu.classList.remove('show');
+    document.getElementById('newSectionBtn').click();
+  };
+  menu.appendChild(item);
+  menu.classList.add('show');
+  const width = menu.offsetWidth, height = menu.offsetHeight;
+  menu.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px';
+  menu.style.top = Math.max(6, Math.min(y, innerHeight - height - 6)) + 'px';
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('#contextMenu')) document.getElementById('contextMenu').classList.remove('show');
+});
+window.addEventListener('resize', () => document.getElementById('contextMenu').classList.remove('show'));
+
+function renderTree() {
+  const container = document.getElementById("tree");
+  container.innerHTML = "";
+  container.oncontextmenu = (event) => {
+    if (event.target !== container) return;
+    event.preventDefault();
+    showEmptyTreeMenu(event.clientX, event.clientY);
+  };
+  container.ondblclick = (event) => {
+    if (event.target === container) document.getElementById('newSectionBtn').click();
+  };
+
+  function walk(node, prefixParts, isRoot) {
+    const row = document.createElement("div");
+    row.className = "node-row" + (isRoot ? " root" : "") + (!activeNode && node === activeFolder && node.type === "folder" ? " active" : "") + (node === activeNode ? " active" : "");
+
+    const prefixSpan = document.createElement("span");
+    prefixSpan.className = "prefix";
+    prefixSpan.textContent = isRoot ? "" : prefixParts.join("");
+    row.appendChild(prefixSpan);
+
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    if (node.type === "folder") {
+      icon.textContent = node.open ? "▾" : "▸";
+      icon.onclick = (event) => {
+        event.stopPropagation();
+        node.open = !node.open;
+        renderAll();
+      };
+    } else {
+      icon.textContent = "·";
+    }
+    row.appendChild(icon);
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "name " + node.type + (node === activeNode ? " active" : "");
+    nameSpan.textContent = node.name;
+    row.appendChild(nameSpan);
+
+    if (node.type === "folder") {
+      const count = document.createElement("span");
+      count.className = "count";
+      count.textContent = "(" + node.children.length + ")";
+      row.appendChild(count);
+    }
+
+    row.onclick = () => {
+      if (node.type === "folder") {
+        node.open = true;
+        activeFolder = node;
+        activeNode = null;
+        renderAll();
+      } else {
+        activeNode = node;
+        activeFolder = findParent(node) || node;
+        renderAll();
+      }
+    };
+    row.ondblclick = (e) => {
+      e.stopPropagation();
+      renameNode(node);
+    };
+    row.oncontextmenu = (event) => {
+      event.preventDefault();
+      showNodeMenu(event.clientX, event.clientY, node, isRoot);
+    };
+
+    container.appendChild(row);
+
+    if (node.type === "folder" && node.open) {
+      const kids = node.children;
+      kids.forEach((child, i) => {
+        const isLast = i === kids.length - 1;
+        const childPrefixParts = isRoot ? [] : prefixParts.slice();
+        if (!isRoot) {
+          childPrefixParts[childPrefixParts.length - 1] = prefixParts[prefixParts.length - 1] === "└── " ? "    " : "│   ";
+        }
+        walk(child, childPrefixParts.concat(isLast ? "└── " : "├── "), false);
+      });
+    }
+  }
+
+  roots.forEach((r, i) => {
+    walk(r, [], true);
+    if (i < roots.length - 1) {
+      const spacer = document.createElement("div");
+      spacer.style.height = "10px";
+      container.appendChild(spacer);
+    }
+  });
+}
+
+function pathTo(node) {
+  const parts = [];
+  let cur = node;
+  const parentMap = {};
+  roots.forEach(r => (function build(n, p) { parentMap[n.id] = p; if (n.children) n.children.forEach(c => build(c, n)); })(r, null));
+  while (cur) { parts.unshift(cur.name); cur = parentMap[cur.id]; }
+  return "~/" + parts.join("/");
+}
+
+async function renameNode(node) {
+  const label = node.type === "folder" ? ui().folderWord : ui().noteWord;
+  const name = await askModal(ui().renamePrompt(label, node.name), node.name);
+  if (name === null || !name.trim() || name.trim() === node.name) return;
+  node.name = name.trim();
+  renderAll();
+}
+
+function renderContent() {
+  const el = document.getElementById("content");
+  el.innerHTML = "";
+  el.classList.toggle("editing", Boolean(activeNode));
+
+  if (activeNode) {
+    if (/^\s*$/.test(activeNode.content || '')) activeNode.content = '';
+    el.innerHTML = `
+      <div class="line"><span class="p">$</span> <span class="cmdtext">cat ${activeNode.name}</span></div>
+      <div class="editor-wrap">
+        <div class="editor-title">─ ${activeNode.name} ─</div>
+        <textarea id="editor" spellcheck="false">${escapeHtml(activeNode.content)}</textarea>
+        <div class="saved-tag" id="savedTag">${ui().saved}</div>
+      </div>
+    `;
+    const ta = document.getElementById("editor");
+    ta.addEventListener("input", (event) => {
+      let cursor = ta.selectionStart;
+      const lowered = ta.value.toLowerCase();
+      if (lowered !== ta.value) {
+        ta.value = lowered;
+        ta.setSelectionRange(cursor, cursor);
+      }
+      if (settings.translit && event.inputType === 'insertText') {
+        if (/\s/.test(event.data || '')) cursor = convertWordBefore(ta, 1);
+        else if (/[.!?]/.test(event.data || '')) cursor = convertWordBefore(ta, 1);
+      }
+      activeNode.content = ta.value;
+      persistNotes();
+      const tag = document.getElementById("savedTag");
+      tag.textContent = ui().savedOk;
+      tag.classList.add("show");
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { tag.textContent = ui().saved; tag.classList.remove("show"); }, 1200);
+    });
+    ta.focus({ preventScroll: true });
+    if (ta.value === '') {
+      ta.setSelectionRange(0, 0);
+      ta.scrollTop = 0;
+    }
+  } else {
+    const folder = activeFolder;
+    const items = folder.children;
+    let itemsHtml = "";
+    if (items.length === 0) {
+      itemsHtml = `<div class="empty">— empty —</div>`;
+    } else {
+      itemsHtml = items.map(it => `
+        <div class="item ${it.type}" data-id="${it.id}">
+          <span class="tag">${it.type === "folder" ? "▸" : "·"}</span>
+          <span class="name">${escapeHtml(it.name)}</span>
+        </div>
+      `).join("");
+    }
+
+    el.innerHTML = `
+      <div class="line"><span class="p">$</span> <span class="cmdtext">ls ${folder.name}</span></div>
+      <div class="listing">${itemsHtml}</div>
+      <div class="line">${folder.open ? "" : ""}</div>
+    `;
+
+    el.querySelectorAll(".item").forEach(row => {
+      row.onclick = () => {
+        const id = Number(row.dataset.id);
+        const node = findById(id);
+        if (node.type === "folder") { openAncestors(node); node.open = true; activeFolder = node; activeNode = null; }
+        else { openAncestors(node); activeNode = node; activeFolder = findParent(node) || node; }
+        renderAll();
+      };
+    });
+  }
+}
+
+function findById(id) {
+  for (const r of roots) {
+    const found = (function search(n) {
+      if (n.id === id) return n;
+      if (n.children) for (const c of n.children) { const f = search(c); if (f) return f; }
+      return null;
+    })(r);
+    if (found) return found;
+  }
+  return null;
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function renderAll() {
+  renderTree();
+  renderContent();
+  document.getElementById("titlePath").innerHTML = `notes — <b>${pathTo(activeNode || activeFolder)}</b>`;
+  document.getElementById("cmdHint").innerHTML = ui().hint(activeFolder.name);
+  document.getElementById("exportBtn").title = `Скачать папку «${activeFolder.name}» отдельным файлом`;
+  document.getElementById("importBtn").title = `Добавить папку из файла внутрь «${activeFolder.name}»`;
+  applyLanguage();
+  persistNotes();
+}
+
+function showHelp() {
+  const el = document.getElementById("content");
+  const rowsRu = [
+    ["mksection &lt;имя&gt;", "новый раздел верхнего уровня (как «Folder2»)"],
+    ["rmsection &lt;имя&gt;", "удалить раздел, созданный через mksection, вместе с содержимым"],
+    ["mkdir &lt;имя&gt;", "новая подпапка внутри текущей цели"],
+    ["touch &lt;имя&gt;", "новая заметка внутри текущей цели"],
+    ["rm &lt;имя&gt;", "удалить папку/заметку из текущей цели"],
+    ["mv | rename &lt;старое&gt; &lt;новое&gt;", "переименовать элемент внутри цели"],
+    ["import", "импортировать папку из JSON в текущую цель"],
+    ["export", "экспортировать текущую папку в JSON"],
+    ["translit on|off", "преобразование каждого слова после пробела"],
+    ["cd &lt;имя или путь&gt;", "открыть любой раздел, папку или заметку"],
+    ["help", "показать этот список"],
+    ["Tab", "автодополнение команды или имени"],
+  ];
+  const rowsEng = [
+    ["mksection &lt;name&gt;", "create a new top-level section"],
+    ["rmsection &lt;name&gt;", "delete a section and all of its contents"],
+    ["mkdir &lt;name&gt;", "create a subfolder in the current target"],
+    ["touch &lt;name&gt;", "create a note in the current target"],
+    ["rm &lt;name&gt;", "delete a folder or note"],
+    ["mv | rename &lt;old&gt; &lt;new&gt;", "rename an item"],
+    ["import", "import a JSON folder into the current target"],
+    ["export", "export the current folder as JSON"],
+    ["translit on|off", "convert each transliterated word after Space"],
+    ["cd &lt;name or path&gt;", "open any section, folder, or note"],
+    ["help", "show this list"], ["Tab", "complete a command or name"]
+  ];
+  const rows = settings.language === 'eng' ? rowsEng : rowsRu;
+  el.innerHTML = `
+    <div class="line"><span class="p">$</span> <span class="cmdtext">help</span></div>
+    <div class="help-list">
+      ${rows.map(([c, d]) => `<div class="help-row"><span class="help-cmd">${c}</span><span class="help-desc">${d}</span></div>`).join("")}
+    </div>
+    <div class="line" style="margin-top:14px;">${settings.language === 'eng' ? 'current target' : 'текущая цель'}: <span class="cmdtext">${escapeHtml(activeFolder.name)}</span></div>
+  `;
+}
+
+function sameName(a, b) {
+  return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+}
+
+function findRootAncestor(node) {
+  let cur = node;
+  let parent = findParent(cur);
+  while (parent) { cur = parent; parent = findParent(cur); }
+  return cur;
+}
+
+// ищет узел (папку или заметку) с таким именем ВО ВСЕХ секциях, а не только рядом
+function findAllMatches(name) {
+  const results = [];
+  function walk(node) {
+    if (sameName(node.name, name)) results.push(node);
+    if (node.children) node.children.forEach(walk);
+  }
+  roots.forEach(walk);
+  return results;
+}
+
+function allNodeNames() {
+  const names = [];
+  function walk(node) { names.push(node.name); if (node.children) node.children.forEach(walk); }
+  roots.forEach(walk);
+  return names;
+}
+
+// раскрывает все родительские папки узла, чтобы его было видно в дереве
+function openAncestors(node) {
+  let p = findParent(node);
+  while (p) { p.open = true; p = findParent(p); }
+}
+
+function findByPath(pathText) {
+  const parts = pathText.replace(/\\/g, '/').replace(/^~?\/+|\/+$/g, '').split('/').filter(Boolean);
+  if (parts.length < 2) return null;
+  let current = roots.find(root => sameName(root.name, parts[0]));
+  for (const part of parts.slice(1)) {
+    if (!current?.children) return null;
+    current = current.children.find(child => sameName(child.name, part));
+  }
+  return current || null;
+}
+
+function activateCdTarget(target) {
+  openAncestors(target);
+  if (target.type === 'folder') {
+    target.open = true;
+    activeFolder = target;
+    activeNode = null;
+  } else {
+    activeNode = target;
+    activeFolder = findParent(target) || target;
+    activeFolder.open = true;
+  }
+}
+
+function cmdCd(name) {
+  if (!name) return false;
+  if (name === "..") {
+    const p = findParent(activeFolder);
+    activeFolder = p || activeFolder;
+    activeNode = null;
+    return true;
+  }
+  if (name === "/") {
+    activeFolder = findRootAncestor(activeFolder);
+    activeNode = null;
+    return true;
+  }
+  const pathTarget = findByPath(name);
+  if (pathTarget) {
+    activateCdTarget(pathTarget);
+    return true;
+  }
+  // сначала ищем рядом: в текущей папке и среди названий разделов
+  let found = activeFolder.children.find(c => sameName(c.name, name));
+  if (!found) found = roots.find(r => sameName(r.name, name));
+  if (found) {
+    activateCdTarget(found);
+    return true;
+  }
+  // не нашли рядом — ищем по ВСЕМ секциям (например, из Work прыгнуть в Anime внутри Folder)
+  const matches = findAllMatches(name);
+  if (matches.length === 1) {
+    activateCdTarget(matches[0]);
+    return true;
+  }
+  if (matches.length > 1) {
+    showToast(ui().matches + ": " + matches.map(m => pathTo(m)).join("   "), true);
+    return "ambiguous";
+  }
+  return false;
+}
+
+const COMMANDS = ["mksection", "rmsection", "mkdir", "touch", "rm", "rmdir", "mv", "rename", "cd", "import", "export", "translit", "help"];
+
+function getCompletion(raw) {
+  const parts = raw.split(" ");
+  if (parts.length <= 1) {
+    const partial = parts[0].toLowerCase();
+    return { kind: "cmd", candidates: COMMANDS.filter(c => c.startsWith(partial)) };
+  }
+  const cmd = parts[0].toLowerCase();
+  const argPartial = parts[parts.length - 1].toLowerCase();
+  const prefixParts = parts.slice(0, -1);
+  let pool = [];
+  if (cmd === "cd") {
+    pool = activeFolder.children.map(c => c.name).concat(roots.map(r => r.name), ["..", "/"]);
+    let candidates = [...new Set(pool)].filter(n => n.toLowerCase().startsWith(argPartial));
+    if (candidates.length === 0) {
+      candidates = [...new Set(allNodeNames())].filter(n => n.toLowerCase().startsWith(argPartial));
+    }
+    return { kind: "arg", candidates, prefixParts };
+  }
+  if (["rm", "rmdir", "mv", "rename"].includes(cmd)) {
+    pool = activeFolder.children.map(c => c.name);
+  } else if (cmd === "rmsection") {
+    pool = roots.map(r => r.name);
+  } else {
+    return { kind: "none", candidates: [] };
+  }
+  const candidates = [...new Set(pool)].filter(n => n.toLowerCase().startsWith(argPartial));
+  return { kind: "arg", candidates, prefixParts };
+}
+
+function commonPrefix(strings) {
+  let common = strings[0];
+  for (const s of strings.slice(1)) {
+    let i = 0;
+    while (i < common.length && i < s.length && common[i].toLowerCase() === s[i].toLowerCase()) i++;
+    common = common.slice(0, i);
+  }
+  return common;
+}
+
+document.getElementById("cmdInput").addEventListener("keydown", (e) => {
+  const input = e.target;
+  if (e.key === "ArrowUp") {
+    if (!commandHistory.length) return;
+    e.preventDefault();
+    if (commandHistoryIndex === commandHistory.length) commandHistoryDraft = input.value;
+    commandHistoryIndex = Math.max(0, commandHistoryIndex - 1);
+    input.value = commandHistory[commandHistoryIndex];
+    input.setSelectionRange(input.value.length, input.value.length);
+    return;
+  }
+  if (e.key === "ArrowDown") {
+    if (!commandHistory.length || commandHistoryIndex >= commandHistory.length) return;
+    e.preventDefault();
+    commandHistoryIndex++;
+    input.value = commandHistoryIndex === commandHistory.length ? commandHistoryDraft : commandHistory[commandHistoryIndex];
+    input.setSelectionRange(input.value.length, input.value.length);
+    return;
+  }
+  if (e.key !== "Tab") return;
+  e.preventDefault();
+  const { kind, candidates, prefixParts } = getCompletion(input.value);
+  if (kind === "none" || candidates.length === 0) return;
+  if (candidates.length === 1) {
+    input.value = kind === "cmd" ? candidates[0] + " " : [...prefixParts, candidates[0]].join(" ");
+  } else {
+    const common = commonPrefix(candidates);
+    input.value = kind === "cmd" ? common : [...prefixParts, common].join(" ");
+    showToast(candidates.join("   "));
+  }
+});
+
+// выполняет ОДНУ команду. Возвращает "help", если нужно прервать цепочку и оставить справку на экране.
+async function execCommand(raw) {
+  const parts = raw.split(" ").filter(Boolean);
+  if (parts.length === 0) return;
+  const cmd = parts[0].toLowerCase();
+  const rest = parts.slice(1).join(" ").trim();
+
+  if (cmd === "help" || cmd === "?") {
+    showHelp();
+    return "help";
+  }
+
+  if (cmd === "mksection" && rest) {
+    const f = mk(rest, "folder", { open: true, children: [] });
+    roots.push(f);
+    activeFolder = f;
+    activeNode = null;
+  } else if (cmd === "rmsection") {
+    const target = rest ? roots.find(r => sameName(r.name, rest)) : (roots.includes(activeFolder) ? activeFolder : null);
+    if (target) {
+      const ok = await askModal(ui().deletePrompt(ui().sectionWord, target.name));
+      if (ok) {
+        roots.splice(roots.indexOf(target), 1);
+        if (roots.length === 0) roots.push(mk("Folder", "folder", { open: true, children: [] }));
+        activeFolder = roots[0];
+        activeNode = null;
+      }
+    } else {
+      showToast(ui().sectionMissing(rest), true);
+    }
+  } else if (cmd === "import") {
+    document.getElementById("fileInput").click();
+  } else if (cmd === "export") {
+    exportData();
+  } else if (cmd === "translit" && /^(on|off)$/i.test(rest)) {
+    settings.translit = rest.toLowerCase() === 'on';
+    showToast(`translit: ${settings.translit ? 'on' : 'off'}`);
+  } else if (cmd === "mkdir" && rest) {
+    const f = mk(rest, "folder", { open: false, children: [] });
+    activeFolder.children.push(f);
+    activeFolder.open = true;
+    activeFolder = f;          // цель сразу переключается на новую папку — можно сразу продолжать mkdir/touch внутри неё
+    activeNode = null;
+  } else if (cmd === "touch" && rest) {
+    const n = mk(rest, "note", { content: "" });
+    activeFolder.children.push(n);
+    activeFolder.open = true;
+    activeNode = n;             // сразу открываем созданную заметку
+  } else if ((cmd === "rm" || cmd === "rmdir") && rest) {
+    const idx = activeFolder.children.findIndex(c => sameName(c.name, rest));
+    if (idx > -1) {
+      const removed = activeFolder.children[idx];
+      const kind = removed.type === 'folder' ? ui().folderAcc : ui().noteAcc;
+      const ok = await askModal(ui().deletePrompt(kind, removed.name));
+      if (ok) {
+        activeFolder.children.splice(idx, 1);
+        if (activeNode === removed) activeNode = null;
+      }
+    } else {
+      showToast(ui().missingIn(rest, activeFolder.name), true);
+    }
+  } else if ((cmd === "mv" || cmd === "rename") && rest) {
+    const [oldName, ...newParts] = rest.split(" ");
+    const newName = newParts.join(" ").trim();
+    const found = activeFolder.children.find(c => sameName(c.name, oldName));
+    if (found && newName) {
+      found.name = newName;
+    } else {
+      showToast(ui().mvFormat, true);
+    }
+  } else if (cmd === "cd") {
+    const ok = cmdCd(rest);
+    if (ok === false) showToast(ui().missing(rest), true);
+  } else {
+    showToast(ui().unknown(cmd), true);
+  }
+}
+
+document.getElementById("cmdInput").addEventListener("keydown", async (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const raw = e.target.value.trim();
+  if (!raw) return;
+  if (commandHistory[commandHistory.length - 1] !== raw) commandHistory.push(raw);
+  commandHistoryIndex = commandHistory.length;
+  commandHistoryDraft = "";
+  e.target.value = "";
+
+  // поддержка цепочки команд через ";" — например: mksection Work; mkdir Permits; touch Note
+  const chain = raw.split(";").map(s => s.trim()).filter(Boolean);
+  let stoppedForHelp = false;
+  for (const part of chain) {
+    const result = await execCommand(part);
+    if (result === "help") { stoppedForHelp = true; break; }
+  }
+  if (!stoppedForHelp) renderAll();
+});
+
+function showToast(msg, isError) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (isError ? " error" : "");
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+// свой диалог вместо prompt()/confirm() — системные диалоги блокируются в песочнице артефакта.
+// defaultValue === undefined -> режим подтверждения (без поля ввода), resolve(true/false)
+// defaultValue = строка -> режим ввода текста, resolve(строка) или resolve(null) при отмене
+function askModal(title, defaultValue, secret = false) {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById("modalOverlay");
+    const titleEl = document.getElementById("modalTitle");
+    const input = document.getElementById("modalInput");
+    const okBtn = document.getElementById("modalOk");
+    const cancelBtn = document.getElementById("modalCancel");
+    const hasInput = defaultValue !== undefined;
+
+    titleEl.textContent = title;
+    input.style.display = hasInput ? "block" : "none";
+    input.type = secret ? 'password' : 'text';
+    input.value = hasInput ? defaultValue : "";
+    overlay.classList.add("show");
+    if (hasInput) setTimeout(() => { input.focus(); input.select(); }, 20);
+    else okBtn.focus();
+
+    function cleanup(result) {
+      overlay.classList.remove("show");
+      okBtn.onclick = null; cancelBtn.onclick = null;
+      input.oninput = null; overlay.onclick = null;
+      document.removeEventListener("keydown", handleModalKeydown, true);
+      resolve(result);
+    }
+    function finishInput() {
+      if (hasInput && settings.translit) convertWordBefore(input, 0);
+      return input.value;
+    }
+    input.oninput = (event) => {
+      if (!hasInput || !settings.translit || event.inputType !== 'insertText') return;
+      if (/\s|[.!?]/.test(event.data || '')) convertWordBefore(input, 1);
+    };
+    function handleModalKeydown(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        cleanup(hasInput ? finishInput() : true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cleanup(hasInput ? null : false);
+      }
+    }
+    document.addEventListener("keydown", handleModalKeydown, true);
+    okBtn.onclick = () => cleanup(hasInput ? finishInput() : true);
+    cancelBtn.onclick = () => cleanup(hasInput ? null : false);
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(hasInput ? null : false); };
+  });
+}
+
+function sanitizeFilename(name) {
+  return (name || "folder").trim().replace(/[^a-zA-Z0-9а-яА-ЯёЁ_-]+/g, "-").replace(/^-+|-+$/g, "") || "folder";
+}
+
+// экспортирует ТОЛЬКО выбранную папку (со всем, что внутри неё) — не всё дерево целиком
+function exportData() {
+  const folder = activeFolder;
+  const blob = new Blob([JSON.stringify(folder, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = sanitizeFilename(folder.name) + ".json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(ui().exported(folder.name, a.download));
+}
+
+function reindexAndMigrate(node) {
+  // assign fresh ids, default missing fields, so old/foreign files load safely
+  node.id = idSeq++;
+  if (node.type === "folder") {
+    if (!Array.isArray(node.children)) node.children = [];
+    if (typeof node.open !== "boolean") node.open = false;
+    node.children.forEach(reindexAndMigrate);
+  } else {
+    if (typeof node.content !== "string") node.content = "";
+  }
+  return node;
+}
+
+// импортированная папка добавляется КАК ПОДПАПКА в текущую целевую папку,
+// а не заменяет собой всё дерево — так переносится только одна папка за раз
+function importData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (!parsed || parsed.type !== "folder" || !parsed.name) {
+        throw new Error(ui().invalidFolder);
+      }
+      reindexAndMigrate(parsed);
+      parsed.open = true;
+
+      // избегаем совпадения имён внутри целевой папки
+      let name = parsed.name;
+      const existing = new Set(activeFolder.children.map(c => c.name));
+      let i = 2;
+      while (existing.has(name)) { name = parsed.name + " (" + i + ")"; i++; }
+      parsed.name = name;
+
+      activeFolder.children.push(parsed);
+      activeFolder.open = true;
+      renderAll();
+      showToast(ui().imported(parsed.name, activeFolder.name));
+    } catch (err) {
+      showToast(ui().readError + ": " + err.message, true);
+    }
+  };
+  reader.onerror = () => showToast(ui().readFail, true);
+  reader.readAsText(file);
+}
+
+document.getElementById("exportBtn").addEventListener("click", exportData);
+document.getElementById("importBtn").addEventListener("click", () => document.getElementById("fileInput").click());
+document.getElementById("fileInput").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (file) importData(file);
+  e.target.value = "";
+});
+
+// панель: новый раздел / папка / заметка / переименовать / удалить
+document.getElementById("newSectionBtn").addEventListener("click", async () => {
+  const name = await askModal(ui().sectionPrompt, "");
+  if (name === null || !name.trim()) return;
+  const f = mk(name.trim(), "folder", { open: true, children: [] });
+  roots.push(f);
+  activeFolder = f;
+  activeNode = null;
+  renderAll();
+});
+document.getElementById("newFolderBtn").addEventListener("click", async () => {
+  const name = await askModal(ui().folderPrompt(activeFolder.name), "");
+  if (name === null || !name.trim()) return;
+  activeFolder.children.push(mk(name.trim(), "folder", { open: false, children: [] }));
+  activeFolder.open = true;
+  renderAll();
+});
+document.getElementById("newNoteBtn").addEventListener("click", async () => {
+  const name = await askModal(ui().notePrompt(activeFolder.name), "untitled.md");
+  if (name === null || !name.trim()) return;
+  activeFolder.children.push(mk(name.trim(), "note", { content: "" }));
+  activeFolder.open = true;
+  renderAll();
+});
+document.getElementById("renameBtn").addEventListener("click", () => {
+  renameNode(activeNode || activeFolder);
+});
+document.getElementById("deleteBtn").addEventListener("click", async () => {
+  if (activeNode) {
+    const parent = findParent(activeNode);
+    const ok = await askModal(ui().deletePrompt(ui().noteAcc, activeNode.name));
+    if (!ok) return;
+    parent.children.splice(parent.children.indexOf(activeNode), 1);
+    activeNode = null;
+    activeFolder = parent;
+  } else {
+    const parent = findParent(activeFolder);
+    const kind = parent === null ? ui().sectionWord : ui().folderAcc;
+    const ok = await askModal(ui().deletePrompt(kind, activeFolder.name));
+    if (!ok) return;
+    if (parent === null) {
+      // это top-level раздел
+      roots.splice(roots.indexOf(activeFolder), 1);
+      if (roots.length === 0) roots.push(mk("Folder", "folder", { open: true, children: [] }));
+      activeFolder = roots[0];
+    } else {
+      parent.children.splice(parent.children.indexOf(activeFolder), 1);
+      activeFolder = parent;
+    }
+  }
+  renderAll();
+});
+
+document.getElementById('minimizeWindow').addEventListener('click', () => window.desktop?.minimize());
+document.getElementById('maximizeWindow').addEventListener('click', () => window.desktop?.maximize());
+document.getElementById('closeWindow').addEventListener('click', () => window.desktop?.close());
+
+document.getElementById('languageSwitch').addEventListener('click', () => {
+  settings.language = settings.language === 'ru' ? 'eng' : 'ru';
+  applyLanguage();
+  document.getElementById('cmdHint').innerHTML = ui().hint(activeFolder.name);
+  const savedTag = document.getElementById('savedTag');
+  if (savedTag) savedTag.textContent = ui().saved;
+  persistNotes();
+});
+
+(async () => {
+  try {
+    const saved = await window.desktop?.loadNotes();
+    if (saved?.roots?.length) {
+      roots = saved.roots;
+      idSeq = Math.max(saved.idSeq || 1, 1);
+      settings = { ...settings, ...(saved.settings || {}) };
+      if (!['ru', 'eng'].includes(settings.language)) settings.language = 'ru';
+      settings.zoom = Math.min(1.5, Math.max(0.7, Number(settings.zoom) || 1));
+      activeNode = null;
+      activeFolder = roots[0];
+    }
+  } catch (_error) {
+    showToast(ui().restoreFail, true);
+  }
+  document.documentElement.style.setProperty('--titlebar-height', `${40 / settings.zoom}px`);
+  document.documentElement.style.setProperty('--titlebar-pad', `${14 / settings.zoom}px`);
+  document.documentElement.style.setProperty('--caption-space', `${146 / settings.zoom}px`);
+  await window.desktop?.setZoomFactor(settings.zoom);
+  renderAll();
+})();
+</script>
+</body>
+</html>
